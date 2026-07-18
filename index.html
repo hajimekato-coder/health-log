@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>健康ログ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root{
+    --bg:#f5f4f0; --panel:#ffffff; --ink:#18241f; --ink2:#4a5751; --mut:#8a938d;
+    --line:#e4e2da; --green:#1f6f5c; --green-soft:#a7d3c5; --amber:#d5872a;
+    --blue:#3f6ea3; --red:#c0492f; --track:#eceae3;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#121613; --panel:#1a201c; --ink:#eaf0ec; --ink2:#b3bdb7; --mut:#7d867f;
+      --line:#2a322d; --track:#242b26; }
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Noto Sans JP",system-ui,sans-serif;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 64px;}
+  .mono{font-family:"Space Mono",monospace;}
+  .disp{font-family:"Space Grotesk",sans-serif;}
+  header{display:flex;align-items:flex-end;justify-content:space-between;
+    padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--line);}
+  .brand{font-family:"Space Grotesk";font-weight:700;font-size:22px;letter-spacing:-.02em;}
+  .brand small{display:block;font-family:"Space Mono";font-weight:400;font-size:10px;
+    letter-spacing:.18em;color:var(--mut);text-transform:uppercase;margin-top:2px;}
+  .updated{font-family:"Space Mono";font-size:11px;color:var(--mut);text-align:right;}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
+  .tab{font-size:13px;padding:6px 13px;border-radius:2px;border:1px solid var(--line);
+    background:var(--panel);color:var(--ink2);cursor:pointer;transition:.15s;
+    font-family:"Space Mono";}
+  .tab.on{background:var(--green);color:#fff;border-color:var(--green);}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;
+    padding:18px;margin-bottom:14px;}
+  .eyebrow{font-family:"Space Mono";font-size:10px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--mut);margin:0 0 12px;}
+  .big{font-family:"Space Grotesk";font-weight:600;font-size:44px;line-height:1;
+    letter-spacing:-.02em;}
+  .big span{font-size:15px;color:var(--mut);font-weight:400;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .meter{margin:11px 0;}
+  .meter .row{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;}
+  .meter .row b{font-weight:500;color:var(--ink2);}
+  .meter .val{font-family:"Space Mono";color:var(--mut);font-size:11px;}
+  .bar{height:7px;background:var(--track);border-radius:0;overflow:hidden;}
+  .bar>i{display:block;height:100%;border-radius:0;transition:width .5s cubic-bezier(.4,0,.2,1);}
+  .flag{padding:11px 13px;border-radius:4px;font-size:13px;margin-bottom:14px;line-height:1.6;}
+  .flag.warn{background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber);}
+  .flag.bad{background:color-mix(in srgb,var(--red) 13%,transparent);color:var(--red);}
+  .flag b{font-weight:700;}
+  .list .item{display:flex;justify-content:space-between;align-items:center;
+    padding:10px 0;border-top:1px solid var(--line);}
+  .list .item:first-child{border-top:0;}
+  .item .nm{font-size:14px;}
+  .item .mt{font-family:"Space Mono";font-size:11px;color:var(--mut);margin-top:2px;}
+  .chartbox{position:relative;height:230px;}
+  .note{font-family:"Space Mono";font-size:10.5px;color:var(--mut);margin-top:8px;line-height:1.5;}
+  .empty{color:var(--mut);font-size:13px;text-align:center;padding:26px 0;}
+  .daysel{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:14px;}
+  .daysel button{font-family:"Space Mono";font-size:12px;padding:5px 10px;
+    border:1px solid var(--line);background:var(--panel);color:var(--ink2);cursor:pointer;border-radius:2px;}
+  .daysel button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);}
+  .hide{display:none;}
+  @media (max-width:520px){ .grid2{grid-template-columns:1fr;} .big{font-size:38px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">健康ログ<small>nutrition · training · body</small></div>
+    <div class="updated" id="updated">—</div>
+  </header>
+
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-t="today">日別</button>
+    <button class="tab" data-t="balance">エネルギー収支</button>
+    <button class="tab" data-t="body">体組成</button>
+  </div>
+
+  <!-- 日別 -->
+  <section id="today">
+    <div class="daysel" id="daysel"></div>
+    <div class="grid2">
+      <div class="panel">
+        <p class="eyebrow">摂取エネルギー</p>
+        <div class="big" id="kcal">0<span> / 2200 kcal</span></div>
+      </div>
+      <div class="panel">
+        <p class="eyebrow">この日の運動</p>
+        <div class="big" id="burn">0<span> kcal 消費</span></div>
+      </div>
+    </div>
+    <div id="flags"></div>
+    <div class="panel">
+      <p class="eyebrow">栄養バランス</p>
+      <div id="meters"></div>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">この日の食事</p>
+      <div class="list" id="meals"></div>
+    </div>
+  </section>
+
+  <!-- エネルギー収支 -->
+  <section id="balance" class="hide">
+    <div class="panel">
+      <p class="eyebrow">摂取（上）と運動消費（下）</p>
+      <div class="chartbox"><canvas id="balChart"></canvas></div>
+      <p class="note">緑=食事の摂取kcal、青=運動の消費kcal。目標ライン2200kcal。</p>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">PFC バランス（g）</p>
+      <div class="chartbox"><canvas id="pfcChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- 体組成 -->
+  <section id="body" class="hide">
+    <div class="panel">
+      <p class="eyebrow">体重・体脂肪率の推移</p>
+      <div class="chartbox"><canvas id="bodyChart"></canvas></div>
+      <p class="note" id="bodyNote">eufyのCSVを取り込むと表示されます。</p>
+    </div>
+  </section>
+</div>
+
+<script>
+// ---- 埋め込み初期データ（health-log.json が読めない時のフォールバック）----
+const SEED = {"food":[],"training":[],"body":[],"targets":{"kcal":2200,"protein":65,"fat":60,"carbs":300,"fiber":21,"salt":7.5},"updated":"—"};
+const N = (v)=> (typeof v==="number"&&!isNaN(v))?v:0;
+let DATA = SEED, T = SEED.targets, sel = null;
+
+async function load(){
+  try{
+    const r = await fetch("./health-log.json?"+Date.now());
+    if(r.ok){ DATA = await r.json(); }
+  }catch(e){ /* フォールバックのままにする */ }
+  T = Object.assign({kcal:2200,protein:65,fat:60,carbs:300,fiber:21,salt:7.5}, DATA.targets||{});
+  document.getElementById("updated").textContent = "更新 "+(DATA.updated||"—");
+  init();
+}
+
+function daysFromData(){
+  const s = new Set([...(DATA.food||[]).map(x=>x.date),
+                     ...(DATA.training||[]).map(x=>x.date)]);
+  return [...s].filter(Boolean).sort();
+}
+function foodOf(d){ return (DATA.food||[]).filter(x=>x.date===d); }
+function sumFood(d){
+  const a={kcal:0,protein:0,fat:0,carbs:0,fiber:0,salt:0};
+  foodOf(d).forEach(x=>{for(const k in a)a[k]+=N(x[k]);});
+  return a;
+}
+function burnOf(d){ return (DATA.training||[]).filter(x=>x.date===d).reduce((s,x)=>s+N(x.kcal),0); }
+
+function meter(label,val,tgt,unit,limit){
+  const p=tgt?Math.min(val/tgt,1):0;
+  const low=!limit&&tgt&&val/tgt<0.6, over=limit&&val>tgt;
+  const col=over?"var(--red)":(low?"var(--amber)":"var(--green)");
+  return `<div class="meter"><div class="row"><b>${label}</b>
+    <span class="val">${Math.round(val*10)/10} / ${tgt}${unit}</span></div>
+    <div class="bar"><i style="width:${p*100}%;background:${col}"></i></div></div>`;
+}
+
+function renderDay(){
+  const a=sumFood(sel), burn=burnOf(sel);
+  document.getElementById("kcal").innerHTML=Math.round(a.kcal)+`<span> / ${T.kcal} kcal</span>`;
+  document.getElementById("burn").innerHTML=Math.round(burn)+`<span> kcal 消費</span>`;
+  document.getElementById("meters").innerHTML=
+    meter("たんぱく質",a.protein,T.protein,"g")+
+    meter("脂質",a.fat,T.fat,"g")+
+    meter("炭水化物",a.carbs,T.carbs,"g")+
+    meter("食物繊維",a.fiber,T.fiber,"g")+
+    meter("塩分",a.salt,T.salt,"g",true);
+
+  const def=[]; if(a.protein/T.protein<0.6)def.push("たんぱく質"); if(a.fiber/T.fiber<0.6)def.push("食物繊維");
+  const fl=document.getElementById("flags"); fl.innerHTML="";
+  if(a.salt>T.salt) fl.innerHTML+=`<div class="flag bad"><b>塩分多め</b> 目標${T.salt}gに対し${Math.round(a.salt*10)/10}g。汁物や漬物を1品減らすと収まります。</div>`;
+  if(def.length) fl.innerHTML+=`<div class="flag warn"><b>不足ぎみ</b> ${def.join("・")}。次の食事で補うと1日の目標に届きます。</div>`;
+
+  const items=foodOf(sel);
+  document.getElementById("meals").innerHTML = items.length? items.map(x=>
+    `<div class="item"><div><div class="nm">${x.name||"（無題）"}</div>
+      <div class="mt">${x.time||""} · ${Math.round(N(x.kcal))}kcal · P${Math.round(N(x.protein))} F${Math.round(N(x.fat))} C${Math.round(N(x.carbs))}</div></div>
+    </div>`).join("") : `<div class="empty">記録がありません</div>`;
+}
+
+let balC,pfcC,bodyC;
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function renderCharts(){
+  const days=daysFromData();
+  const gridc=css("--line"), tick=css("--mut");
+  const common={responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false},ticks:{color:tick,font:{size:10,family:"Space Mono"}}},
+            y:{grid:{color:gridc},ticks:{color:tick,font:{size:10,family:"Space Mono"}}}}};
+
+  // energy balance
+  if(balC)balC.destroy();
+  balC=new Chart(document.getElementById("balChart"),{type:"bar",
+    data:{labels:days.map(d=>d.slice(5)),datasets:[
+      {label:"摂取",data:days.map(d=>Math.round(sumFood(d).kcal)),backgroundColor:css("--green"),borderRadius:2,barThickness:18},
+      {label:"消費",data:days.map(d=>-Math.round(burnOf(d))),backgroundColor:css("--blue"),borderRadius:2,barThickness:18},
+    ]},
+    options:{...common,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>c.dataset.label+" "+Math.abs(c.parsed.y)+"kcal"}}},
+      scales:{...common.scales,y:{...common.scales.y,
+        ticks:{color:tick,font:{size:10,family:"Space Mono"},callback:v=>Math.abs(v)}}}}});
+
+  // pfc
+  if(pfcC)pfcC.destroy();
+  pfcC=new Chart(document.getElementById("pfcChart"),{type:"bar",
+    data:{labels:days.map(d=>d.slice(5)),datasets:[
+      {label:"P",data:days.map(d=>Math.round(sumFood(d).protein)),backgroundColor:css("--green"),stack:"a",barThickness:18},
+      {label:"F",data:days.map(d=>Math.round(sumFood(d).fat)),backgroundColor:css("--amber"),stack:"a",barThickness:18},
+      {label:"C",data:days.map(d=>Math.round(sumFood(d).carbs)),backgroundColor:css("--blue"),stack:"a",barThickness:18},
+    ]},options:{...common,plugins:{legend:{display:true,labels:{color:tick,font:{size:10,family:"Space Mono"},boxWidth:10}}}}});
+
+  // body
+  const b=[...(DATA.body||[])].sort((x,y)=>x.date.localeCompare(y.date));
+  document.getElementById("bodyNote").style.display=b.length?"none":"block";
+  if(bodyC)bodyC.destroy();
+  if(b.length){
+    bodyC=new Chart(document.getElementById("bodyChart"),{type:"line",
+      data:{labels:b.map(x=>x.date.slice(5)),datasets:[
+        {label:"体重kg",data:b.map(x=>N(x.weight)||null),borderColor:css("--green"),backgroundColor:"transparent",tension:.3,yAxisID:"l",pointRadius:2},
+        {label:"体脂肪%",data:b.map(x=>N(x.bodyFat)||null),borderColor:css("--amber"),backgroundColor:"transparent",tension:.3,yAxisID:"r",pointRadius:2},
+      ]},options:{...common,plugins:{legend:{display:true,labels:{color:tick,font:{size:10,family:"Space Mono"},boxWidth:10}}},
+        scales:{x:common.scales.x,
+          l:{position:"left",grid:{color:gridc},ticks:{color:tick,font:{size:10,family:"Space Mono"}}},
+          r:{position:"right",grid:{display:false},ticks:{color:tick,font:{size:10,family:"Space Mono"}}}}}});
+  }
+}
+
+function init(){
+  const days=daysFromData();
+  sel = days.length? days[days.length-1] : new Date().toISOString().slice(0,10);
+  const ds=document.getElementById("daysel");
+  ds.innerHTML=days.map(d=>`<button data-d="${d}" class="${d===sel?'on':''}">${d.slice(5)}</button>`).join("")
+    || `<button class="on">データなし</button>`;
+  ds.querySelectorAll("button[data-d]").forEach(b=>b.onclick=()=>{
+    sel=b.dataset.d; ds.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on"); renderDay();});
+  renderDay(); renderCharts();
+}
+
+document.getElementById("tabs").addEventListener("click",e=>{
+  const b=e.target.closest(".tab"); if(!b)return;
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on")); b.classList.add("on");
+  ["today","balance","body"].forEach(id=>document.getElementById(id).classList.toggle("hide",id!==b.dataset.t));
+});
+
+load();
+</script>
+</body>
+</html>
